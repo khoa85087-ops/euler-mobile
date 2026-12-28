@@ -652,10 +652,22 @@
       return p.split("/").map(encodeURIComponent).join("/");
     }
 
+    function sanitizeToken(raw) {
+      const s = String(raw || "").trim();
+      const m = s.match(/(?:github_pat_|ghp_|gho_|ghu_|ghs_)[A-Za-z0-9_]+/);
+      if (m) return m[0];
+      return s.replace(/[^\x21-\x7E]/g, "");
+    }
+
     async function ghFetch(apiPath, opts = {}) {
-      if (!state.token) throw new Error("Chưa nhập GitHub Token");
+      const cleanTok = sanitizeToken(state.token);
+      if (!cleanTok) throw new Error("Chưa nhập GitHub Token hợp lệ");
+      if (cleanTok !== state.token) {
+        state.token = cleanTok;
+        localStorage.setItem("euler_token", cleanTok);
+      }
       const headers = Object.assign({
-        "Authorization": `Bearer ${state.token}`,
+        "Authorization": `Bearer ${cleanTok}`,
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28"
       }, opts.headers || {});
@@ -1107,7 +1119,7 @@
     $("cfg-save").onclick = () => {
       state.repo = $("cfg-repo").value.trim() || DEFAULT_REPO;
       state.branch = $("cfg-branch").value.trim() || DEFAULT_BRANCH;
-      state.token = $("cfg-token").value.trim();
+      state.token = sanitizeToken($("cfg-token").value);
       localStorage.setItem("euler_repo", state.repo);
       localStorage.setItem("euler_branch", state.branch);
       localStorage.setItem("euler_token", state.token);
@@ -1146,7 +1158,7 @@
     // Boot (also supports one-time #token=... QR handoff; hash never leaves the browser and is wiped immediately)
     if (location.hash && location.hash.includes("token=")) {
       const hp = new URLSearchParams(location.hash.slice(1));
-      const hashTok = (hp.get("token") || "").trim();
+      const hashTok = sanitizeToken(hp.get("token") || "");
       if (hashTok) {
         state.token = hashTok;
         localStorage.setItem("euler_token", hashTok);
