@@ -1,4 +1,4 @@
-const CACHE_NAME = "euler-mobile-v5";
+const CACHE_NAME = "euler-mobile-v6";
 const SHELL_ASSETS = ["./", "./index.html", "./manifest.json", "./icon.svg", "./engines.css", "./engines.js"];
 
 self.addEventListener("install", (e) => {

@@ -636,7 +636,9 @@
       savedContent: "",
       dirty: false,
       editMode: false,
-      activeFolder: "note nhanh"
+      activeFolder: "note nhanh",
+      sectionOrder: [],
+      pageOrder: {}
     };
 
     let toastTimer = null;
@@ -736,6 +738,16 @@
         }
         mdFiles.sort((a, b) => a.path.toLowerCase().localeCompare(b.path.toLowerCase()));
         state.files = mdFiles;
+        // Load desktop rank order (_euler_order.json) if synced from Euler PC
+        const orderSha = state.blobMap.get("_euler_order.json");
+        if (orderSha) {
+          try {
+            const ob = await ghFetch(`/repos/${state.repo}/git/blobs/${orderSha}`);
+            const parsed = JSON.parse(b64ToUtf8(ob.content || ""));
+            if (Array.isArray(parsed.sectionOrder)) state.sectionOrder = parsed.sectionOrder;
+            if (parsed.pageOrder && typeof parsed.pageOrder === "object") state.pageOrder = parsed.pageOrder;
+          } catch {}
+        }
         renderTree();
         if (showToast) toast(`Đã đồng bộ ${mdFiles.length} ghi chú`);
         if (state.activePath && mdFiles.some((f) => f.path === state.activePath)) {
@@ -764,8 +776,30 @@
         groups.get(folder).push({ path: f.path, name, folder });
       }
       container.innerHTML = "";
+      // Sort folders using desktop sectionOrder rank (fallback alphabetical)
+      const secRank = new Map();
+      (state.sectionOrder || []).forEach((s, i) => secRank.set(String(s).toLowerCase(), i));
+      const sortedEntries = Array.from(groups.entries()).sort(([fa], [fb]) => {
+        const ra = secRank.has(fa.toLowerCase()) ? secRank.get(fa.toLowerCase()) : 1e9;
+        const rb = secRank.has(fb.toLowerCase()) ? secRank.get(fb.toLowerCase()) : 1e9;
+        if (ra !== rb) return ra - rb;
+        return fa.toLowerCase().localeCompare(fb.toLowerCase());
+      });
+
       let colorIdx = 0;
-      for (const [folder, items] of groups.entries()) {
+      for (const [folder, items] of sortedEntries) {
+        // Sort pages within folder using desktop pageOrder rank (fallback alphabetical)
+        const pList = state.pageOrder && state.pageOrder[folder.toLowerCase()];
+        if (Array.isArray(pList) && pList.length) {
+          const pRank = new Map();
+          pList.forEach((p, i) => pRank.set(String(p).toLowerCase(), i));
+          items.sort((a, b) => {
+            const ia = pRank.has(a.path.toLowerCase()) ? pRank.get(a.path.toLowerCase()) : 1e9;
+            const ib = pRank.has(b.path.toLowerCase()) ? pRank.get(b.path.toLowerCase()) : 1e9;
+            if (ia !== ib) return ia - ib;
+            return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+          });
+        }
         const isCollapsed = !q && state.collapsed.has(folder);
         const fRow = document.createElement("div");
         fRow.className = "folder-row";
