@@ -1248,9 +1248,42 @@
         viewer.textContent = md;
         return;
       }
-      // Protect math blocks before marked parses underscores/backslashes
+      // 1. Protect fenced code/widget blocks so $...$ and ==...== inside code/steps aren't mangled
+      const fences = [];
+      const srcLines = String(md || "").replace(/\r\n/g, "\n").split("\n");
+      const outLines = [];
+      let inFence = null;
+      let fenceBuf = [];
+      for (const ln of srcLines) {
+        if (!inFence) {
+          const fm = ln.match(/^\s*(`{3,}|~{3,})/);
+          if (fm) {
+            inFence = { ch: fm[1][0], len: fm[1].length };
+            fenceBuf = [ln];
+            continue;
+          }
+          outLines.push(ln);
+        } else {
+          fenceBuf.push(ln);
+          const closeRe = new RegExp(`^\\s*${inFence.ch}{${inFence.len},}\\s*$`);
+          if (closeRe.test(ln)) {
+            const id = fences.length;
+            fences.push(fenceBuf.join("\n"));
+            outLines.push(`@@FENCE_${id}@@`);
+            inFence = null;
+            fenceBuf = [];
+          }
+        }
+      }
+      if (inFence) {
+        const id = fences.length;
+        fences.push(fenceBuf.join("\n"));
+        outLines.push(`@@FENCE_${id}@@`);
+      }
+
+      // 2. Protect math blocks before marked parses underscores/backslashes
       const mathTokens = [];
-      let src = md.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => {
+      let src = outLines.join("\n").replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => {
         const id = mathTokens.length;
         mathTokens.push({ display: true, expr: expr.trim() });
         return `@@MATH_${id}@@`;
@@ -1263,6 +1296,9 @@
         mathTokens.push({ display: false, expr: expr.trim() });
         return `${pre}@@MATH_${id}@@`;
       }).replace(/==([^=\n]+)==/g, "<mark>$1</mark>");
+
+      // Restore fenced blocks right before marked.parse
+      src = src.replace(/@@FENCE_(\d+)@@/g, (_, idx) => fences[Number(idx)] || "");
 
       let html = marked.parse(src, { gfm: true, breaks: true });
       html = html.replace(/@@MATH_(\d+)@@/g, (_, idx) => {
@@ -1299,15 +1335,15 @@
         if (bq.closest(".qp-widget")) return;
         const firstP = bq.querySelector("p");
         if (!firstP) return;
-        const m = firstP.innerHTML.match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*([^\n<]*)/i);
+        const m = firstP.innerHTML.match(/^\[!(NOTE|TIP|INFO|IMPORTANT|WARNING|CAUTION|DANGER|EXAMPLE|SUCCESS)\]([-+])?\s*([^\n<]*)/i);
         if (!m) return;
         const type = m[1].toUpperCase();
-        const cls = (type === "WARNING") ? "warn" : (type === "CAUTION" || type === "IMPORTANT") ? "danger" : "";
+        const cls = (type === "WARNING") ? "warn" : (type === "CAUTION" || type === "DANGER" || type === "IMPORTANT") ? "danger" : "";
         bq.className = `callout ${cls}`;
-        firstP.innerHTML = firstP.innerHTML.replace(/^\[![A-Z]+\][^\n<]*(?:<br\s*\/?>)?/i, "");
+        firstP.innerHTML = firstP.innerHTML.replace(/^\[![A-Z]+\][-+]?[^\n<]*(?:<br\s*\/?>)?/i, "");
         const titleEl = document.createElement("div");
         titleEl.className = "callout-title";
-        titleEl.textContent = m[2].trim() || type;
+        titleEl.textContent = (m[3] || "").trim() || type;
         bq.insertBefore(titleEl, bq.firstChild);
       });
       hydratePrivateImages(viewer, mdPath);

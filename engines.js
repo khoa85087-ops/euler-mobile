@@ -12,7 +12,7 @@ function loadScriptOnce(src) {
   _loadedScripts.set(src, p);
   return p;
 }
-function buildVisualFragment(md, mdFilePath) {
+function buildVisualMarkdownDom(md, mdFilePath, isNested) {
   const div = document.createElement("div");
   if (typeof window.renderMarkdownInto === "function") {
     window.renderMarkdownInto(div, md || "", mdFilePath || "", true);
