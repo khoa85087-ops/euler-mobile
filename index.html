@@ -1143,7 +1143,16 @@
       if (f) uploadPhoto(f);
     });
 
-    // Boot
+    // Boot (also supports one-time #token=... QR handoff; hash never leaves the browser and is wiped immediately)
+    if (location.hash && location.hash.includes("token=")) {
+      const hp = new URLSearchParams(location.hash.slice(1));
+      const hashTok = (hp.get("token") || "").trim();
+      if (hashTok) {
+        state.token = hashTok;
+        localStorage.setItem("euler_token", hashTok);
+      }
+      history.replaceState(null, "", location.pathname + location.search);
+    }
     applyTheme(state.theme);
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
     window.addEventListener("load", () => {
