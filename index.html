@@ -572,6 +572,54 @@
     body.dark .offline-bar { color: #181825; }
     .offline-bar.show { display: block; }
 
+    /* Ultra-slim 2px reading progress bar */
+    .read-progress {
+      height: 2px;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--pink));
+      transition: width 0.08s linear;
+      flex-shrink: 0;
+    }
+
+    /* Tap-to-zoom Image Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 15, 22, 0.92);
+      z-index: 350;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      border-radius: 8px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Subtle Copy button on code blocks */
+    .viewer pre { position: relative; }
+    .code-copy-btn {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-family: var(--font-sans);
+      font-weight: 600;
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      background: var(--bg-bar);
+      color: var(--text-dim);
+      opacity: 0.78;
+      cursor: pointer;
+    }
+    .code-copy-btn:active { opacity: 1; color: var(--accent); border-color: var(--accent); }
+
     .toc-sheet {
       position: fixed;
       left: 0;
@@ -617,6 +665,7 @@
       <button class="icon-btn" id="btn-theme" title="Đổi giao diện">🌙</button>
       <button class="icon-btn" id="btn-settings" title="Cài đặt GitHub">⚙️</button>
     </header>
+    <div class="read-progress" id="read-progress"></div>
     <div class="offline-bar" id="offline-bar">Đang ngoại tuyến — xem bản đã lưu & lưu nháp cục bộ</div>
 
     <main class="main">
@@ -664,7 +713,8 @@
     </div>
     <div class="drawer-actions">
       <button id="btn-new-note">+ Note mới</button>
-      <button id="btn-new-folder">+ Thư mục</button>
+      <button id="btn-font-dec" style="flex:0 0 44px;">A-</button>
+      <button id="btn-font-inc" style="flex:0 0 44px;">A+</button>
     </div>
     <div class="tree" id="tree"></div>
   </aside>
@@ -697,6 +747,7 @@
     </div>
     <div class="toc-list" id="toc-list"></div>
   </div>
+  <div class="lightbox" id="lightbox"><img id="lightbox-img" alt="" /></div>
   <div class="toast" id="toast"></div>
 
   <script>
@@ -1331,7 +1382,24 @@
       }
       viewer.querySelectorAll("pre code").forEach((c) => {
         if (c.closest(".qp-widget")) return;
-        c.innerHTML = highlightCode(c.textContent || "");
+        const rawText = c.textContent || "";
+        c.innerHTML = highlightCode(rawText);
+        const pre = c.parentElement;
+        if (pre && !pre.querySelector(".code-copy-btn")) {
+          const btn = document.createElement("button");
+          btn.className = "code-copy-btn";
+          btn.textContent = "Copy";
+          btn.onclick = async () => {
+            try {
+              await navigator.clipboard.writeText(rawText);
+              btn.textContent = "✓";
+              setTimeout(() => { btn.textContent = "Copy"; }, 1100);
+            } catch {
+              toast("Không thể copy");
+            }
+          };
+          pre.appendChild(btn);
+        }
       });
       // Render Obsidian Callouts
       viewer.querySelectorAll("blockquote").forEach((bq) => {
@@ -1491,13 +1559,30 @@
     };
     $("search-in").oninput = renderTree;
     $("btn-new-note").onclick = createNewNote;
-    $("btn-new-folder").onclick = () => {
-      const f = prompt("Tên thư mục mới (sẽ tạo kèm 1 ghi chú đầu tiên):");
-      if (f && f.trim()) {
-        state.activeFolder = f.trim().replace(/^\/+|\/+$/g, "");
-        createNewNote();
-      }
+    let readerFontSize = Number(localStorage.getItem("euler_font_size")) || 15.5;
+    const applyFontSize = (sz) => {
+      readerFontSize = Math.max(12.5, Math.min(22, sz));
+      localStorage.setItem("euler_font_size", String(readerFontSize));
+      $("viewer").style.fontSize = readerFontSize + "px";
     };
+    applyFontSize(readerFontSize);
+    $("btn-font-dec").onclick = () => applyFontSize(readerFontSize - 1);
+    $("btn-font-inc").onclick = () => applyFontSize(readerFontSize + 1);
+
+    // Reading progress bar + Tap-to-zoom image lightbox
+    $("viewer").addEventListener("scroll", () => {
+      const el = $("viewer");
+      const max = el.scrollHeight - el.clientHeight;
+      const pct = max > 0 ? Math.min(100, Math.max(0, (el.scrollTop / max) * 100)) : 0;
+      $("read-progress").style.width = pct.toFixed(1) + "%";
+    }, { passive: true });
+    $("viewer").addEventListener("click", (e) => {
+      const img = e.target.closest("img");
+      if (!img || !img.src || img.closest(".empty")) return;
+      $("lightbox-img").src = img.src;
+      $("lightbox").classList.add("open");
+    });
+    $("lightbox").onclick = () => $("lightbox").classList.remove("open");
     $("editor-ta").addEventListener("input", () => {
       state.dirty = $("editor-ta").value !== state.savedContent;
       updateSaveBtn();
