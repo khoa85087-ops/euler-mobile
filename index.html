@@ -584,6 +584,7 @@
       <label>GitHub Personal Access Token</label>
       <input id="cfg-token" type="password" placeholder="github_pat_... hoặc ghp_..." />
       <div class="modal-foot">
+        <button class="icon-btn" id="cfg-logout" style="margin-right:auto;color:var(--pink);">Đăng xuất</button>
         <button class="icon-btn" id="cfg-cancel">Đóng</button>
         <button class="icon-btn primary" id="cfg-save">Kết nối</button>
       </div>
@@ -780,17 +781,20 @@
         state.activePath = path;
         state.activeSha = data.sha || "";
         state.savedContent = text;
-        state.dirty = false;
+        const draft = localStorage.getItem("euler_draft:" + path);
+        const useDraft = (draft !== null && draft !== text);
+        state.dirty = useDraft;
         localStorage.setItem("euler_last_path", path);
         const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
         state.activeFolder = folder;
         $("note-sub").textContent = folder || "(Thư mục gốc)";
-        $("editor-ta").value = text;
+        $("editor-ta").value = useDraft ? draft : text;
         $("btn-mode").style.display = "inline-flex";
         $("btn-save").style.display = "inline-flex";
         updateSaveBtn();
-        setEditMode(false);
-        renderMarkdown(text, path);
+        setEditMode(useDraft);
+        renderMarkdown(useDraft ? draft : text, path);
+        if (useDraft) toast("Đã khôi phục bản nháp chưa lưu");
         renderTree();
       } catch (e) {
         $("note-sub").textContent = "Lỗi tải file";
@@ -817,6 +821,7 @@
         state.activeSha = res.content?.sha || state.activeSha;
         state.savedContent = content;
         state.dirty = false;
+        localStorage.removeItem("euler_draft:" + state.activePath);
         updateSaveBtn();
         renderMarkdown(content, state.activePath);
         toast("Đã lưu lên GitHub ✓");
@@ -1048,8 +1053,15 @@
       });
 
       viewer.innerHTML = html;
-      // Basic XSS cleanup
-      viewer.querySelectorAll("script, iframe, object, embed").forEach((n) => n.remove());
+      // Strict XSS cleanup (tags, inline event handlers, javascript: URLs)
+      viewer.querySelectorAll("script, iframe, object, embed, form, meta, base").forEach((n) => n.remove());
+      viewer.querySelectorAll("*").forEach((n) => {
+        for (const attr of Array.from(n.attributes)) {
+          if (/^on/i.test(attr.name) || (/^(href|src|xlink:href|formaction)$/i.test(attr.name) && /^\s*javascript:/i.test(attr.value))) {
+            n.removeAttribute(attr.name);
+          }
+        }
+      });
       viewer.querySelectorAll("pre code").forEach((c) => {
         c.innerHTML = highlightCode(c.textContent || "");
       });
@@ -1116,6 +1128,18 @@
     $("btn-theme").onclick = () => applyTheme(state.theme === "dark" ? "light" : "dark");
     $("btn-settings").onclick = openSettings;
     $("cfg-cancel").onclick = () => $("modal-settings").classList.remove("open");
+    $("cfg-logout").onclick = () => {
+      if (!confirm("Xóa GitHub Token khỏi thiết bị này?")) return;
+      state.token = "";
+      localStorage.removeItem("euler_token");
+      $("cfg-token").value = "";
+      state.files = [];
+      state.activePath = "";
+      $("tree").innerHTML = "";
+      $("viewer").innerHTML = `<div class="empty">Đã đăng xuất và xóa token khỏi thiết bị.</div>`;
+      $("modal-settings").classList.remove("open");
+      toast("Đã xóa token khỏi máy");
+    };
     $("cfg-save").onclick = () => {
       state.repo = $("cfg-repo").value.trim() || DEFAULT_REPO;
       state.branch = $("cfg-branch").value.trim() || DEFAULT_BRANCH;
@@ -1138,7 +1162,20 @@
     $("editor-ta").addEventListener("input", () => {
       state.dirty = $("editor-ta").value !== state.savedContent;
       updateSaveBtn();
+      if (state.activePath) {
+        if (state.dirty) localStorage.setItem("euler_draft:" + state.activePath, $("editor-ta").value);
+        else localStorage.removeItem("euler_draft:" + state.activePath);
+      }
     });
+
+    // Keep quickbar pinned directly above the mobile virtual keyboard (iOS/Android)
+    if (window.visualViewport) {
+      const appEl = document.querySelector(".app");
+      const syncViewport = () => {
+        appEl.style.height = window.visualViewport.height + "px";
+      };
+      window.visualViewport.addEventListener("resize", syncViewport);
+    }
     $("quickbar").addEventListener("click", (e) => {
       const btn = e.target.closest("button");
       if (!btn) return;
