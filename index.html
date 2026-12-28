@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Euler" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="icon" href="icon-192.png" type="image/png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
   <title>Euler Mobile</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <link rel="stylesheet" href="engines.css" />
@@ -91,6 +91,8 @@
       color: var(--text);
       font-family: var(--font-sans);
       overflow: hidden;
+      overscroll-behavior: none;
+      touch-action: manipulation;
     }
 
     .app {
@@ -529,6 +531,74 @@
       text-align: center;
     }
     .toast.show { opacity: 0.95; transform: translateX(-50%) translateY(0); }
+
+    /* Native-like Floating Action Button (FAB) & Bottom-Sheet TOC */
+    .fab {
+      position: fixed;
+      right: 18px;
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      font-size: 20px;
+      font-weight: 700;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+      cursor: pointer;
+      z-index: 60;
+      transition: transform 0.14s ease, background 0.14s ease;
+    }
+    body.dark .fab { color: #181825; }
+    .fab:active { transform: scale(0.92); }
+    .fab.visible { display: flex; }
+
+    .offline-bar {
+      display: none;
+      background: var(--pink);
+      color: #fff;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      flex-shrink: 0;
+    }
+    body.dark .offline-bar { color: #181825; }
+    .offline-bar.show { display: block; }
+
+    .toc-sheet {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      max-height: 62dvh;
+      background: var(--bg-bar);
+      border-top: 1px solid var(--border-strong);
+      border-radius: 16px 16px 0 0;
+      padding: 12px 14px calc(16px + env(safe-area-inset-bottom));
+      z-index: 120;
+      transform: translateY(105%);
+      transition: transform 0.22s ease;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.28);
+    }
+    .toc-sheet.open { transform: translateY(0); }
+    .toc-list { overflow-y: auto; -webkit-overflow-scrolling: touch; margin-top: 8px; }
+    .toc-item {
+      padding: 9px 10px;
+      border-radius: 8px;
+      font-size: 14px;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .toc-item:active { background: var(--bg-hover); }
+    .toc-item.lvl2 { padding-left: 20px; font-size: 13.5px; color: var(--accent); }
+    .toc-item.lvl3 { padding-left: 32px; font-size: 13px; color: var(--text-dim); }
   </style>
 </head>
 <body>
@@ -539,11 +609,13 @@
         <div class="note-title" id="note-title">Euler Mobile</div>
         <div class="note-sub" id="note-sub">Chưa mở trang nào</div>
       </div>
+      <button class="icon-btn" id="btn-toc" title="Mục lục" style="display:none;">📑</button>
       <button class="icon-btn" id="btn-mode" style="display:none;">Sửa</button>
       <button class="icon-btn primary" id="btn-save" style="display:none;">Lưu</button>
       <button class="icon-btn" id="btn-theme" title="Đổi giao diện">🌙</button>
       <button class="icon-btn" id="btn-settings" title="Cài đặt GitHub">⚙️</button>
     </header>
+    <div class="offline-bar" id="offline-bar">Đang ngoại tuyến — xem bản đã lưu & lưu nháp cục bộ</div>
 
     <main class="main">
       <div class="viewer" id="viewer">
@@ -615,6 +687,14 @@
     </div>
   </div>
 
+  <button class="fab" id="fab" title="Chỉnh sửa nhanh">✎</button>
+  <div class="toc-sheet" id="toc-sheet">
+    <div style="display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:15px;color:var(--text-strong);">
+      <span>Mục lục</span>
+      <button class="icon-btn" id="toc-close" style="height:30px;min-width:30px;font-size:12px;">✕</button>
+    </div>
+    <div class="toc-list" id="toc-list"></div>
+  </div>
   <div class="toast" id="toast"></div>
 
   <script>
@@ -715,10 +795,53 @@
       return res.json();
     }
 
-    // Load full vault tree in 1 API request
+    // Offline-first cache helpers (instant 0ms open + full offline reading)
+    function saveTreeCache() {
+      try {
+        localStorage.setItem("euler_tree_cache", JSON.stringify({
+          files: state.files,
+          sectionOrder: state.sectionOrder,
+          pageOrder: state.pageOrder
+        }));
+      } catch {}
+    }
+    function loadTreeCache() {
+      try {
+        const raw = localStorage.getItem("euler_tree_cache");
+        if (!raw) return false;
+        const c = JSON.parse(raw);
+        if (Array.isArray(c.files) && c.files.length) {
+          state.files = c.files;
+          if (Array.isArray(c.sectionOrder)) state.sectionOrder = c.sectionOrder;
+          if (c.pageOrder && typeof c.pageOrder === "object") state.pageOrder = c.pageOrder;
+          renderTree();
+          return true;
+        }
+      } catch {}
+      return false;
+    }
+    function saveNoteCache(path, sha, content) {
+      try {
+        localStorage.setItem("euler_note:" + path, JSON.stringify({ sha, content, ts: Date.now() }));
+      } catch {}
+    }
+    function loadNoteCache(path) {
+      try {
+        const raw = localStorage.getItem("euler_note:" + path);
+        return raw ? JSON.parse(raw) : null;
+      } catch { return null; }
+    }
+
+    // Load full vault tree in 1 API request (with offline cache fallback)
     async function syncTree(showToast = false) {
       if (!state.token) {
         openSettings();
+        return;
+      }
+      if (!navigator.onLine) {
+        loadTreeCache();
+        if (state.activePath) openNote(state.activePath, false);
+        if (showToast) toast("Đang ngoại tuyến — dùng bản đã lưu");
         return;
       }
       $("btn-sync").textContent = "⏳";
@@ -748,6 +871,7 @@
             if (parsed.pageOrder && typeof parsed.pageOrder === "object") state.pageOrder = parsed.pageOrder;
           } catch {}
         }
+        saveTreeCache();
         renderTree();
         if (showToast) toast(`Đã đồng bộ ${mdFiles.length} ghi chú`);
         if (state.activePath && mdFiles.some((f) => f.path === state.activePath)) {
@@ -756,7 +880,8 @@
           await openNote(mdFiles[0].path, false);
         }
       } catch (e) {
-        toast("Lỗi kết nối: " + e.message);
+        if (!loadTreeCache()) toast("Lỗi kết nối: " + e.message);
+        else if (showToast) toast("Mạng yếu — hiển thị bản đã lưu");
         if (e.status === 401 || e.status === 404) openSettings();
       } finally {
         $("btn-sync").textContent = "↻ Sync";
@@ -832,37 +957,66 @@
       }
     }
 
+    function applyLoadedNote(path, text, sha, fromCache = false) {
+      state.activePath = path;
+      state.activeSha = sha || state.activeSha;
+      state.savedContent = text;
+      const draft = localStorage.getItem("euler_draft:" + path);
+      const useDraft = (draft !== null && draft !== text);
+      state.dirty = useDraft;
+      localStorage.setItem("euler_last_path", path);
+      const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+      state.activeFolder = folder;
+      $("note-title").textContent = path.split("/").pop().replace(/\.(md|markdown)$/i, "");
+      $("note-sub").textContent = (folder || "(Thư mục gốc)") + (fromCache ? " • offline" : "");
+      $("editor-ta").value = useDraft ? draft : text;
+      $("btn-toc").style.display = "inline-flex";
+      $("btn-mode").style.display = "inline-flex";
+      $("btn-save").style.display = "inline-flex";
+      $("fab").classList.add("visible");
+      updateSaveBtn();
+      if (!state.editMode || useDraft) setEditMode(useDraft);
+      if (!state.editMode) renderMarkdown(useDraft ? draft : text, path);
+      if (useDraft && !fromCache) toast("Đã khôi phục bản nháp chưa lưu");
+      renderTree();
+    }
+
     async function openNote(path, closeNav = true) {
       if (state.dirty && state.activePath && state.activePath !== path) {
         if (!confirm("Bạn có thay đổi chưa lưu. Vẫn chuyển trang?")) return;
       }
       if (closeNav) closeDrawer();
       $("note-title").textContent = path.split("/").pop().replace(/\.(md|markdown)$/i, "");
-      $("note-sub").textContent = "Đang tải...";
+
+      // Instant 0ms render from local offline cache (stale-while-revalidate!)
+      const cached = loadNoteCache(path);
+      if (cached) {
+        applyLoadedNote(path, cached.content || "", cached.sha || "", !navigator.onLine);
+      } else {
+        $("note-sub").textContent = "Đang tải...";
+      }
+
+      if (!navigator.onLine) {
+        if (!cached) toast("Chưa lưu offline ghi chú này");
+        return;
+      }
       try {
         const data = await ghFetch(`/repos/${state.repo}/contents/${encodeGitPath(path)}?ref=${encodeURIComponent(state.branch)}`);
         const text = b64ToUtf8(data.content || "");
-        state.activePath = path;
-        state.activeSha = data.sha || "";
-        state.savedContent = text;
-        const draft = localStorage.getItem("euler_draft:" + path);
-        const useDraft = (draft !== null && draft !== text);
-        state.dirty = useDraft;
-        localStorage.setItem("euler_last_path", path);
-        const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-        state.activeFolder = folder;
-        $("note-sub").textContent = folder || "(Thư mục gốc)";
-        $("editor-ta").value = useDraft ? draft : text;
-        $("btn-mode").style.display = "inline-flex";
-        $("btn-save").style.display = "inline-flex";
-        updateSaveBtn();
-        setEditMode(useDraft);
-        renderMarkdown(useDraft ? draft : text, path);
-        if (useDraft) toast("Đã khôi phục bản nháp chưa lưu");
-        renderTree();
+        const sha = data.sha || "";
+        saveNoteCache(path, sha, text);
+        // Only re-render if content changed or wasn't cached
+        if (!cached || cached.content !== text || cached.sha !== sha || state.activePath !== path) {
+          applyLoadedNote(path, text, sha, false);
+        } else {
+          const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+          $("note-sub").textContent = folder || "(Thư mục gốc)";
+        }
       } catch (e) {
-        $("note-sub").textContent = "Lỗi tải file";
-        toast("Không đọc được file: " + e.message);
+        if (!cached) {
+          $("note-sub").textContent = "Lỗi tải file";
+          toast("Không đọc được file: " + e.message);
+        }
       }
     }
 
@@ -885,6 +1039,7 @@
         state.activeSha = res.content?.sha || state.activeSha;
         state.savedContent = content;
         state.dirty = false;
+        saveNoteCache(state.activePath, state.activeSha, content);
         localStorage.removeItem("euler_draft:" + state.activePath);
         updateSaveBtn();
         renderMarkdown(content, state.activePath);
@@ -1162,6 +1317,9 @@
       $("viewer").style.display = on ? "none" : "block";
       $("editor-wrap").classList.toggle("active", on);
       $("btn-mode").textContent = on ? "Xem" : "Sửa";
+      $("fab").textContent = on ? "✓" : "✎";
+      $("fab").title = on ? "Lưu ghi chú" : "Chỉnh sửa nhanh";
+      $("fab").classList.toggle("visible", !!state.activePath && !on);
       if (!on && state.activePath) renderMarkdown($("editor-ta").value, state.activePath);
       if (on) $("editor-ta").focus();
     }
@@ -1193,9 +1351,66 @@
       $("modal-settings").classList.add("open");
     }
 
-    // Event bindings
+    // Event bindings + Native Swipe Gestures + TOC Bottom Sheet + Offline Monitor
     $("btn-menu").onclick = openDrawer;
-    $("backdrop").onclick = closeDrawer;
+    $("backdrop").onclick = () => { closeDrawer(); $("toc-sheet").classList.remove("open"); };
+    $("fab").onclick = () => {
+      if (!state.activePath) return;
+      if (state.editMode) saveNote();
+      else setEditMode(true);
+    };
+    $("viewer").addEventListener("dblclick", () => {
+      if (state.activePath && !state.editMode) setEditMode(true);
+    });
+    $("btn-toc").onclick = () => {
+      const list = $("toc-list");
+      list.innerHTML = "";
+      const hs = $("viewer").querySelectorAll("h1, h2, h3");
+      if (!hs.length) {
+        list.innerHTML = `<div style="padding:14px;color:var(--text-dim);font-size:13px;">Trang này chưa có tiêu đề (H1-H3).</div>`;
+      } else {
+        hs.forEach((h) => {
+          const item = document.createElement("div");
+          const lvl = h.tagName === "H3" ? "lvl3" : h.tagName === "H2" ? "lvl2" : "";
+          item.className = "toc-item " + lvl;
+          item.textContent = h.textContent.trim();
+          item.onclick = () => {
+            $("toc-sheet").classList.remove("open");
+            $("backdrop").classList.remove("open");
+            if (state.editMode) setEditMode(false);
+            h.scrollIntoView({ behavior: "smooth", block: "start" });
+          };
+          list.appendChild(item);
+        });
+      }
+      $("backdrop").classList.add("open");
+      $("toc-sheet").classList.add("open");
+    };
+    $("toc-close").onclick = () => { $("toc-sheet").classList.remove("open"); $("backdrop").classList.remove("open"); };
+
+    // Edge swipe-right to open Drawer, swipe-left on Drawer to close
+    let _tx = 0, _ty = 0, _tEdge = false;
+    document.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) return;
+      _tx = e.touches[0].clientX;
+      _ty = e.touches[0].clientY;
+      _tEdge = _tx < 38 && !$("drawer").classList.contains("open");
+    }, { passive: true });
+    document.addEventListener("touchend", (e) => {
+      if (!e.changedTouches.length) return;
+      const dx = e.changedTouches[0].clientX - _tx;
+      const dy = Math.abs(e.changedTouches[0].clientY - _ty);
+      if (dy > 70) return;
+      if (_tEdge && dx > 55) openDrawer();
+      else if ($("drawer").classList.contains("open") && dx < -55) closeDrawer();
+    }, { passive: true });
+
+    const updateOnlineState = () => {
+      $("offline-bar").classList.toggle("show", !navigator.onLine);
+    };
+    window.addEventListener("online", () => { updateOnlineState(); toast("Đã có mạng trở lại"); syncTree(false); });
+    window.addEventListener("offline", updateOnlineState);
+    updateOnlineState();
     $("btn-sync").onclick = () => syncTree(true);
     $("btn-mode").onclick = () => setEditMode(!state.editMode);
     $("btn-save").onclick = saveNote;
@@ -1279,6 +1494,7 @@
     applyTheme(state.theme);
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
     window.addEventListener("load", () => {
+      loadTreeCache();
       if (state.token) syncTree(false);
       else openSettings();
     });

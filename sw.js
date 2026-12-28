@@ -1,5 +1,14 @@
-const CACHE_NAME = "euler-mobile-v6";
-const SHELL_ASSETS = ["./", "./index.html", "./manifest.json", "./icon.svg", "./engines.css", "./engines.js"];
+const CACHE_NAME = "euler-mobile-v7";
+const SHELL_ASSETS = [
+  "./",
+  "./index.html",
+  "./manifest.json",
+  "./icon.svg",
+  "./icon-192.png",
+  "./icon-512.png",
+  "./engines.css",
+  "./engines.js"
+];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(
@@ -18,12 +27,15 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (url.origin === "https://api.github.com" || e.request.method !== "GET") return;
-  if (url.origin === location.origin) {
+  // Cache both our own shell and CDN libs (marked, katex, mermaid) so offline mode works 100%
+  if (url.origin === location.origin || url.hostname === "cdn.jsdelivr.net") {
     e.respondWith(
       fetch(e.request)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(e.request, copy));
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(e.request, copy));
+          }
           return res;
         })
         .catch(() => caches.match(e.request))
