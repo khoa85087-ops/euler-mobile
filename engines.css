@@ -1,0 +1,190 @@
+﻿    .qp-code-lang { font-weight: 700; color: var(--path); text-transform: uppercase; font-size: 10px; }
+    .qp-code-actions { display: flex; gap: 4px; align-items: center; }
+    .qp-cbtn {
+      background: var(--bg-surface0);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      padding: 2px 8px;
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .qp-cbtn:hover { background: var(--bg-surface1); border-color: var(--path); color: var(--path); }
+    .qp-cbtn.run { color: var(--path); border-color: var(--path); background: var(--bg-active); }
+    .qp-cbtn.run:hover { background: var(--path); color: #1F2233; }
+    .qp-cbtn.del { color: var(--red); }
+    .qp-cbtn.del:hover { background: rgba(245, 189, 230, 0.22); border-color: var(--red); color: var(--red); }
+    .qp-py-out {
+      border-top: 1px solid var(--border);
+      padding: 8px 12px;
+      background: var(--bg);
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+    .qp-py-out-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-family: var(--font-sans);
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+    .qp-py-stdout {
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--text);
+      margin: 4px 0;
+    }
+    .qp-py-stderr {
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--mauve);
+      margin: 4px 0;
+    }
+    .qp-py-figs svg {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 8px auto;
+      background: #ffffff;
+      border-radius: 6px;
+      padding: 4px;
+    }
+
+    /* Interactive Chart, Mermaid/SVG Diagram & Step Cards */
+    .qp-widget {
+      margin: 0.85em 0;
+      border: 1px solid var(--border-strong);
+      border-radius: 9px;
+      background: var(--bg-mantle);
+      overflow: hidden;
+      user-select: none;
+    }
+    body.light .qp-widget {
+      background: #FAF8F3;
+      border-color: #D6CFC1;
+    }
+    .qp-widget-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 12px;
+      background: var(--bg-bar);
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--path);
+    }
+    .qp-chart-body { padding: 10px 12px 12px; }
+    .qp-chart-canvas {
+      width: 100%;
+      height: 260px;
+      display: block;
+      border-radius: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+    .qp-chart-sliders {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 8px 14px;
+      margin-top: 10px;
+    }
+    .qp-slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-dim);
+    }
+    .qp-slider-top {
+      display: flex;
+      justify-content: space-between;
+      color: var(--text);
+    }
+    .qp-slider-top strong { color: var(--path); }
+    .qp-slider-row input[type="range"] {
+      width: 100%;
+      accent-color: var(--path);
+      cursor: pointer;
+    }
+    .qp-diagram-body {
+      padding: 12px;
+      overflow-x: auto;
+      text-align: center;
+    }
+    .qp-diagram-body svg {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 0 auto;
+    }
+
+    /* Step Cards (reze-steps / steps) */
+    .qp-steps-card.fullscreen {
+      position: fixed;
+      inset: 16px;
+      z-index: 2500;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
+    }
+    .qp-steps-intro {
+      padding: 8px 14px 4px;
+      color: var(--text-dim);
+      font-size: 0.94em;
+      border-bottom: 1px dashed var(--border);
+    }
+    .qp-steps-body {
+      padding: 14px 18px;
+      min-height: 120px;
+      user-select: text;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .qp-steps-step-title {
+      font-family: var(--font-sans);
+      font-size: 1.06em;
+      font-weight: 700;
+      color: var(--mauve);
+      margin-bottom: 8px;
+    }
+    .qp-steps-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 12px;
+      background: var(--bg-bar);
+      border-top: 1px solid var(--border);
+    }
+    .qp-steps-dots {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .qp-step-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--bg-surface2);
+      border: none;
+      cursor: pointer;
+      padding: 0;
+    }
+    .qp-step-dot.active {
+      background: var(--path);
+      transform: scale(1.25);
+    }
+
+

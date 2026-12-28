@@ -12,13 +12,18 @@
   <link rel="apple-touch-icon" href="icon.svg" />
   <title>Euler Mobile</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <link rel="stylesheet" href="engines.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="engines.js"></script>
   <style>
     :root {
       --bg: #F7F5EE;
       --bg-bar: #EFECE3;
+      --bg-mantle: #EFECE3;
       --bg-surface: #EAE6DC;
+      --bg-surface0: #EAE6DC;
+      --bg-surface1: #E1DCD0;
       --bg-hover: #E3DFD3;
       --bg-active: rgba(43, 94, 167, 0.13);
       --border: #DDD7C9;
@@ -26,8 +31,16 @@
       --text: #2C2925;
       --text-strong: #171512;
       --text-dim: #6C655A;
+      --text-grey: #888072;
       --accent: #2B5EA7;
+      --path: #2B5EA7;
+      --blue: #2B5EA7;
       --pink: #B0446F;
+      --mauve: #B0446F;
+      --red: #C2415A;
+      --green: #15803D;
+      --yellow: #B45309;
+      --cyan: #0E7490;
       --hl-kw: #2B5EA7;
       --hl-pp: #B45309;
       --hl-fn: #B0446F;
@@ -40,7 +53,10 @@
     body.dark {
       --bg: #1E1E2E;
       --bg-bar: #181825;
+      --bg-mantle: #181825;
       --bg-surface: #262637;
+      --bg-surface0: #262637;
+      --bg-surface1: #313244;
       --bg-hover: #313244;
       --bg-active: rgba(138, 173, 244, 0.16);
       --border: #313244;
@@ -48,8 +64,16 @@
       --text: #E6E9F2;
       --text-strong: #F8FAFC;
       --text-dim: #9CA3B8;
+      --text-grey: #7F849C;
       --accent: #8AADF4;
+      --path: #8AADF4;
+      --blue: #8AADF4;
       --pink: #F5BDE6;
+      --mauve: #F5BDE6;
+      --red: #F38BA8;
+      --green: #A6E3A1;
+      --yellow: #F9E2AF;
+      --cyan: #89DCEB;
       --hl-kw: #8AADF4;
       --hl-pp: #F5BDE6;
       --hl-fn: #F5BDE6;
@@ -628,8 +652,12 @@
       state.theme = t;
       localStorage.setItem("euler_theme", t);
       document.body.classList.toggle("dark", t === "dark");
+      document.body.classList.toggle("light", t !== "dark");
       $("btn-theme").textContent = t === "dark" ? "☀️" : "🌙";
       $("meta-theme-color").setAttribute("content", t === "dark" ? "#181825" : "#EFECE3");
+      if (typeof window.refreshEulerThemeWidgets === "function") {
+        window.refreshEulerThemeWidgets($("viewer"));
+      }
     }
 
     // UTF-8 safe Base64 helpers
@@ -672,7 +700,9 @@
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28"
       }, opts.headers || {});
-      const res = await fetch(`https://api.github.com${apiPath}`, { ...opts, headers, cache: "no-store" });
+      const bust = apiPath.includes("?") ? `&_t=${Date.now()}` : `?_t=${Date.now()}`;
+      const url = (!opts.method || opts.method === "GET") ? `https://api.github.com${apiPath}${bust}` : `https://api.github.com${apiPath}`;
+      const res = await fetch(url, { ...opts, headers, cache: "no-store" });
       if (!res.ok) {
         let msg = `HTTP ${res.status}`;
         try { const j = await res.json(); if (j && j.message) msg = j.message; } catch {}
@@ -1018,8 +1048,7 @@
       }
     }
 
-    function renderMarkdown(md, mdPath) {
-      const viewer = $("viewer");
+    function renderMarkdownInto(viewer, md, mdPath, isNested = false) {
       if (typeof marked === "undefined") {
         viewer.textContent = md;
         return;
@@ -1062,11 +1091,17 @@
           }
         }
       });
+      // Render all 15 Euler interactive diagram/chart/mermaid/steps engines!
+      if (typeof window.renderEulerWidgets === "function") {
+        window.renderEulerWidgets(viewer, mdPath);
+      }
       viewer.querySelectorAll("pre code").forEach((c) => {
+        if (c.closest(".qp-widget")) return;
         c.innerHTML = highlightCode(c.textContent || "");
       });
       // Render Obsidian Callouts
       viewer.querySelectorAll("blockquote").forEach((bq) => {
+        if (bq.closest(".qp-widget")) return;
         const firstP = bq.querySelector("p");
         if (!firstP) return;
         const m = firstP.innerHTML.match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*([^\n<]*)/i);
@@ -1081,6 +1116,11 @@
         bq.insertBefore(titleEl, bq.firstChild);
       });
       hydratePrivateImages(viewer, mdPath);
+    }
+    window.renderMarkdownInto = renderMarkdownInto;
+
+    function renderMarkdown(md, mdPath) {
+      renderMarkdownInto($("viewer"), md, mdPath, false);
     }
 
     function setEditMode(on) {
