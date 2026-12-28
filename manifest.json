@@ -1,0 +1,18 @@
+{
+  "name": "Euler Mobile",
+  "short_name": "Euler",
+  "description": "Ghi chú Markdown, KaTeX & Code đồng bộ 2 chiều với Euler trên Laptop",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F7F5EE",
+  "theme_color": "#EFECE3",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
