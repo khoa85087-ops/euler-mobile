@@ -718,7 +718,9 @@
       editMode: false,
       activeFolder: "note nhanh",
       sectionOrder: [],
-      pageOrder: {}
+      pageOrder: {},
+      syncing: false,
+      lastSyncAt: 0
     };
 
     let toastTimer = null;
@@ -838,12 +840,14 @@
         openSettings();
         return;
       }
+      if (state.syncing) return;
       if (!navigator.onLine) {
         loadTreeCache();
         if (state.activePath) openNote(state.activePath, false);
         if (showToast) toast("Đang ngoại tuyến — dùng bản đã lưu");
         return;
       }
+      state.syncing = true;
       $("btn-sync").textContent = "⏳";
       try {
         const ref = await ghFetch(`/repos/${state.repo}/git/ref/heads/${encodeURIComponent(state.branch)}`);
@@ -884,6 +888,8 @@
         else if (showToast) toast("Mạng yếu — hiển thị bản đã lưu");
         if (e.status === 401 || e.status === 404) openSettings();
       } finally {
+        state.syncing = false;
+        state.lastSyncAt = Date.now();
         $("btn-sync").textContent = "↻ Sync";
       }
     }
@@ -1411,6 +1417,19 @@
     window.addEventListener("online", () => { updateOnlineState(); toast("Đã có mạng trở lại"); syncTree(false); });
     window.addEventListener("offline", updateOnlineState);
     updateOnlineState();
+
+    // Auto-sync seamlessly in background (no manual page reload needed!)
+    const autoSyncIfDue = () => {
+      if (!state.token || !navigator.onLine || document.visibilityState !== "visible") return;
+      if (state.dirty || state.editMode || state.syncing) return;
+      if (Date.now() - (state.lastSyncAt || 0) < 10000) return;
+      syncTree(false);
+    };
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") autoSyncIfDue();
+    });
+    window.addEventListener("focus", autoSyncIfDue);
+    setInterval(autoSyncIfDue, 25000);
     $("btn-sync").onclick = () => syncTree(true);
     $("btn-mode").onclick = () => setEditMode(!state.editMode);
     $("btn-save").onclick = saveNote;
@@ -1492,7 +1511,13 @@
       history.replaceState(null, "", location.pathname + location.search);
     }
     applyTheme(state.theme);
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+      let _reloaded = false;
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (!_reloaded) { _reloaded = true; location.reload(); }
+      });
+    }
     window.addEventListener("load", () => {
       loadTreeCache();
       if (state.token) syncTree(false);
