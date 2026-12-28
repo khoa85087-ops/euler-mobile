@@ -24,6 +24,7 @@
       --bg-surface: #EAE6DC;
       --bg-surface0: #EAE6DC;
       --bg-surface1: #E1DCD0;
+      --bg-surface2: #CFC8B8;
       --bg-hover: #E3DFD3;
       --bg-active: rgba(43, 94, 167, 0.13);
       --border: #DDD7C9;
@@ -57,6 +58,7 @@
       --bg-surface: #262637;
       --bg-surface0: #262637;
       --bg-surface1: #313244;
+      --bg-surface2: #585B70;
       --bg-hover: #313244;
       --bg-active: rgba(138, 173, 244, 0.16);
       --border: #313244;
@@ -1179,7 +1181,7 @@
 
     function highlightCode(raw) {
       const kw = /\b(if|else|for|while|do|switch|case|break|continue|return|void|int|char|float|double|long|short|unsigned|signed|struct|typedef|enum|const|static|extern|volatile|uint8_t|uint16_t|uint32_t|int8_t|int16_t|int32_t|bool|true|false|NULL|def|class|import|from|as|try|except|with|yield|lambda|async|await|fn|let|mut|pub|match|impl|use|mod|function|var|new)\b/g;
-      const tokenRe = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|#[^\n]*\b(?:include|define|ifdef|ifndef|endif|pragma)\b[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b0x[0-9a-fA-F]+[uUlL]*\b|\b\d+(?:\.\d+)?[uUlLfF]*\b|\b[A-Za-z_]\w*(?=\s*\())/g;
+      const tokenRe = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|#\s*(?:include|define|ifdef|ifndef|endif|pragma)\b[^\n]*|#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b0x[0-9a-fA-F]+[uUlL]*\b|\b\d+(?:\.\d+)?[uUlLfF]*\b|\b[A-Za-z_]\w*(?=\s*\())/g;
       let out = "";
       let last = 0;
       let m;
@@ -1189,7 +1191,8 @@
         }
         const tok = m[0];
         if (tok.startsWith("//") || tok.startsWith("/*")) out += `<span class="hl-cm">${escapeHtml(tok)}</span>`;
-        else if (tok.startsWith("#")) out += `<span class="hl-pp">${escapeHtml(tok)}</span>`;
+        else if (/^#\s*(?:include|define|ifdef|ifndef|endif|pragma)\b/.test(tok)) out += `<span class="hl-pp">${escapeHtml(tok)}</span>`;
+        else if (tok.startsWith("#")) out += `<span class="hl-cm">${escapeHtml(tok)}</span>`;
         else if (tok.startsWith('"') || tok.startsWith("'")) out += `<span class="hl-str">${escapeHtml(tok)}</span>`;
         else if (/^\d/.test(tok)) out += `<span class="hl-num">${escapeHtml(tok)}</span>`;
         else out += `<span class="hl-fn">${escapeHtml(tok)}</span>`;
