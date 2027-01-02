@@ -773,7 +773,8 @@
       sectionOrder: [],
       pageOrder: {},
       syncing: false,
-      lastSyncAt: 0
+      lastSyncAt: 0,
+      openSeq: 0
     };
 
     let toastTimer = null;
@@ -931,8 +932,11 @@
         saveTreeCache();
         renderTree();
         if (showToast) toast(`Đã đồng bộ ${mdFiles.length} ghi chú`);
-        if (state.activePath && mdFiles.some((f) => f.path === state.activePath)) {
-          if (!state.dirty) await openNote(state.activePath, false);
+        const matched = state.activePath ? mdFiles.find((f) => f.path === state.activePath) : null;
+        if (matched) {
+          if (!state.dirty && (!state.activeSha || matched.sha !== state.activeSha)) {
+            await openNote(state.activePath, false);
+          }
         } else if (mdFiles.length && !state.activePath) {
           await openNote(mdFiles[0].path, false);
         }
@@ -1017,6 +1021,7 @@
     }
 
     function applyLoadedNote(path, text, sha, fromCache = false) {
+      const prevPath = state.activePath;
       state.activePath = path;
       state.activeSha = sha || state.activeSha;
       state.savedContent = text;
@@ -1036,6 +1041,10 @@
       updateSaveBtn();
       if (!state.editMode || useDraft) setEditMode(useDraft);
       if (!state.editMode) renderMarkdown(useDraft ? draft : text, path);
+      if (path !== prevPath) {
+        $("viewer").scrollTop = 0;
+        $("read-progress").style.width = "0%";
+      }
       if (useDraft && !fromCache) toast("Đã khôi phục bản nháp chưa lưu");
       renderTree();
     }
@@ -1044,6 +1053,7 @@
       if (state.dirty && state.activePath && state.activePath !== path) {
         if (!confirm("Bạn có thay đổi chưa lưu. Vẫn chuyển trang?")) return;
       }
+      const reqId = ++state.openSeq;
       if (closeNav) closeDrawer();
       $("note-title").textContent = path.split("/").pop().replace(/\.(md|markdown)$/i, "");
 
@@ -1061,6 +1071,7 @@
       }
       try {
         const data = await ghFetch(`/repos/${state.repo}/contents/${encodeGitPath(path)}?ref=${encodeURIComponent(state.branch)}`);
+        if (reqId !== state.openSeq) return;
         const text = b64ToUtf8(data.content || "");
         const sha = data.sha || "";
         saveNoteCache(path, sha, text);
@@ -1068,10 +1079,12 @@
         if (!cached || cached.content !== text || cached.sha !== sha || state.activePath !== path) {
           applyLoadedNote(path, text, sha, false);
         } else {
+          state.activeSha = sha || state.activeSha;
           const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
           $("note-sub").textContent = folder || "(Thư mục gốc)";
         }
       } catch (e) {
+        if (reqId !== state.openSeq) return;
         if (!cached) {
           $("note-sub").textContent = "Lỗi tải file";
           toast("Không đọc được file: " + e.message);
@@ -1256,7 +1269,9 @@
     }
 
     function resolveRepoPath(baseMdPath, relSrc) {
-      const clean = decodeURIComponent(relSrc.split("?")[0].split("#")[0]).replace(/\\/g, "/");
+      let raw = relSrc.split("?")[0].split("#")[0];
+      try { raw = decodeURIComponent(raw); } catch {}
+      const clean = raw.replace(/\\/g, "/");
       if (clean.startsWith("/")) return clean.slice(1);
       const baseParts = baseMdPath.includes("/") ? baseMdPath.slice(0, baseMdPath.lastIndexOf("/")).split("/") : [];
       for (const seg of clean.split("/")) {
@@ -1335,9 +1350,15 @@
         outLines.push(`@@FENCE_${id}@@`);
       }
 
-      // 2. Protect math blocks before marked parses underscores/backslashes
+      // 2. Protect inline code spans & math blocks before marked parses underscores/backslashes
+      const inlineCodes = [];
+      let src = outLines.join("\n").replace(/(`+)([^\n`]+?)\1/g, (m) => {
+        const id = inlineCodes.length;
+        inlineCodes.push(m);
+        return `@@ICODE_${id}@@`;
+      });
       const mathTokens = [];
-      let src = outLines.join("\n").replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => {
+      src = src.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => {
         const id = mathTokens.length;
         mathTokens.push({ display: true, expr: expr.trim() });
         return `@@MATH_${id}@@`;
@@ -1345,14 +1366,25 @@
         const id = mathTokens.length;
         mathTokens.push({ display: true, expr: expr.trim() });
         return `@@MATH_${id}@@`;
-      }).replace(/(^|[^\\])\$([^\n$]+?)\$/g, (m, pre, expr) => {
+      }).replace(/\\\((.+?)\\\)/g, (_, expr) => {
+        const id = mathTokens.length;
+        mathTokens.push({ display: false, expr: expr.trim() });
+        return `@@MATH_${id}@@`;
+      }).replace(/(^|[^\\])\$(?!\s)([^\n$]+?)\$/g, (m, pre, expr) => {
+        if (/\s$/.test(expr)) return m;
         const id = mathTokens.length;
         mathTokens.push({ display: false, expr: expr.trim() });
         return `${pre}@@MATH_${id}@@`;
       }).replace(/==([^=\n]+)==/g, "<mark>$1</mark>");
 
-      // Restore fenced blocks right before marked.parse
+      // Restore inline code spans & fenced blocks right before marked.parse
+      src = src.replace(/@@ICODE_(\d+)@@/g, (_, idx) => inlineCodes[Number(idx)] || "");
       src = src.replace(/@@FENCE_(\d+)@@/g, (_, idx) => fences[Number(idx)] || "");
+      // Wrap image URLs containing spaces in <...> so CommonMark parses them properly
+      src = src.replace(/!\[([^\]]*)\]\(([^)\n<>]+)\)/g, (full, alt, url) => {
+        const trimmed = url.trim();
+        return /\s/.test(trimmed) ? `![${alt}](<${trimmed}>)` : full;
+      });
 
       let html = marked.parse(src, { gfm: true, breaks: true });
       html = html.replace(/@@MATH_(\d+)@@/g, (_, idx) => {
@@ -1496,17 +1528,24 @@
     // Edge swipe-right to open Drawer, swipe-left on Drawer to close
     let _tx = 0, _ty = 0, _tEdge = false;
     document.addEventListener("touchstart", (e) => {
-      if (e.touches.length !== 1) return;
+      if (e.touches.length !== 1) { _tEdge = false; return; }
+      if (e.target && e.target.closest && e.target.closest(".qp-widget, table, .katex-display")) {
+        _tEdge = false;
+        return;
+      }
       _tx = e.touches[0].clientX;
       _ty = e.touches[0].clientY;
       _tEdge = _tx < 38 && !$("drawer").classList.contains("open");
     }, { passive: true });
+    document.addEventListener("touchcancel", () => { _tEdge = false; }, { passive: true });
     document.addEventListener("touchend", (e) => {
-      if (!e.changedTouches.length) return;
+      if (!e.changedTouches.length) { _tEdge = false; return; }
       const dx = e.changedTouches[0].clientX - _tx;
       const dy = Math.abs(e.changedTouches[0].clientY - _ty);
+      const wasEdge = _tEdge;
+      _tEdge = false;
       if (dy > 70) return;
-      if (_tEdge && dx > 55) openDrawer();
+      if (wasEdge && dx > 55) openDrawer();
       else if ($("drawer").classList.contains("open") && dx < -55) closeDrawer();
     }, { passive: true });
 
@@ -1539,9 +1578,16 @@
       if (!confirm("Xóa GitHub Token khỏi thiết bị này?")) return;
       state.token = "";
       localStorage.removeItem("euler_token");
+      localStorage.removeItem("euler_tree_cache");
+      for (const url of state.imgCache.values()) {
+        try { URL.revokeObjectURL(url); } catch {}
+      }
+      state.imgCache.clear();
+      state.blobMap.clear();
       $("cfg-token").value = "";
       state.files = [];
       state.activePath = "";
+      state.activeSha = "";
       $("tree").innerHTML = "";
       $("viewer").innerHTML = `<div class="empty">Đã đăng xuất và xóa token khỏi thiết bị.</div>`;
       $("modal-settings").classList.remove("open");

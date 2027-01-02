@@ -1,4 +1,4 @@
-const CACHE_NAME = "euler-mobile-v12";
+const CACHE_NAME = "euler-mobile-v13";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
